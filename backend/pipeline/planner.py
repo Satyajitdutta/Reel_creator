@@ -45,7 +45,7 @@ def generate_plan(
     refine_part = f"\n\nExtra Instructions (apply these corrections): {refinement}" if refinement else ""
 
     brand_voice = brand.get("voice", "warm and energetic")
-    channel_name = brand.get("channel_name", "PetReels")
+    channel_name = brand.get("channel_name", "Turn-the-Table")
 
     prompt = f"""
 You are a world-class short-form video producer at a top social media studio.
