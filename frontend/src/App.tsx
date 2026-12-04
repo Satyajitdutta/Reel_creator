@@ -205,7 +205,7 @@ export default function App() {
   const [channelName,  setChannelName]  = useState("Pithonix AI");
   const [brandVoice,   setBrandVoice]   = useState("clear, human and professional");
   const [brandCta,     setBrandCta]     = useState("Follow for practical insights");
-  const [topic,        setTopic]        = useState("Turn this idea into a compelling short-form story");
+  const [topic,        setTopic]        = useState("");
   const [formula,      setFormula]      = useState("hook_loop_payoff");
   const [style,        setStyle]        = useState("cinematic");
   const [voicePreset,  setVoicePreset]  = useState("warm_female");
@@ -232,6 +232,7 @@ export default function App() {
   const [plan,         setPlan]         = useState<any>(null);
   const [connected,    setConnected]    = useState<boolean|null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [simpleMode,   setSimpleMode]   = useState(true);
 
   // ── Editable panel state ──────────────────────────────────────────────────
   const [customStylePrompt, setCustomStylePrompt] = useState("");
@@ -350,6 +351,131 @@ export default function App() {
   const latestVideo = isDone && activeJob?.outputs?.video;
   const BASE        = backendUrl;
 
+  if (simpleMode) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] text-[#1C1917]" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+        <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+        <header className="sticky top-0 z-20 border-b border-[#E8E3DC] bg-white/95 backdrop-blur px-4 py-3">
+          <div className="mx-auto flex max-w-3xl items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F59E0B] text-white">
+              <Film size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-base font-bold">Turn-the-Table Reel Studio</h1>
+              <p className="text-xs text-[#78716C]">Upload, describe, create</p>
+            </div>
+            <button onClick={() => setSimpleMode(false)}
+              className="rounded-lg border border-[#E8E3DC] bg-white px-3 py-2 text-xs font-medium text-[#78716C] hover:border-[#F59E0B]">
+              Advanced
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto max-w-3xl space-y-4 p-4 pb-12">
+          <section className="rounded-xl border border-[#E8E3DC] bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FEF3C7] text-sm font-bold text-[#D97706]">1</span>
+              <div>
+                <h2 className="font-semibold">Upload photos or videos</h2>
+                <p className="text-xs text-[#78716C]">Choose one or more files from your phone.</p>
+              </div>
+            </div>
+            <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#FDE68A] bg-[#FFFBEB] px-4 text-center hover:bg-[#FEF3C7]/60">
+              {uploading ? <Loader2 size={24} className="animate-spin text-[#D97706]" /> : <Upload size={24} className="text-[#D97706]" />}
+              <span className="text-sm font-semibold text-[#92400E]">{uploading ? "Uploading..." : "Tap to choose files"}</span>
+              <span className="text-xs text-[#B45309]">Photos and videos are supported</span>
+              <input type="file" multiple accept="image/*,video/*" onChange={handleUploadMedia} className="hidden" />
+            </label>
+            {mediaFiles.length > 0 && (
+              <div className="mt-3 rounded-lg bg-[#F5F5F4] p-3">
+                <p className="mb-2 text-xs font-semibold text-[#57534E]">{mediaFiles.length} file{mediaFiles.length === 1 ? "" : "s"} ready</p>
+                <div className="space-y-1">
+                  {mediaFiles.slice(0, 5).map(file => <p key={file} className="truncate text-xs text-[#78716C]">• {file}</p>)}
+                  {mediaFiles.length > 5 && <p className="text-xs text-[#A8A29E]">+ {mediaFiles.length - 5} more</p>}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-[#E8E3DC] bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FEF3C7] text-sm font-bold text-[#D97706]">2</span>
+              <div>
+                <h2 className="font-semibold">Describe the reel</h2>
+                <p className="text-xs text-[#78716C]">Say what viewers should understand or feel.</p>
+              </div>
+            </div>
+            <textarea value={topic} onChange={e => setTopic(e.target.value)}
+              placeholder="Example: Show how Pithonix AI turns a business idea into a working digital product. Keep it clear and professional."
+              className="min-h-28 w-full resize-none rounded-lg border border-[#E8E3DC] bg-white p-3 text-sm outline-none focus:border-[#F59E0B] focus:ring-2 focus:ring-[#FEF3C7]" />
+
+            <details className="mt-3 rounded-lg border border-[#E8E3DC] bg-[#FAF9F6]">
+              <summary className="cursor-pointer px-3 py-2.5 text-sm font-medium text-[#57534E]">Optional choices</summary>
+              <div className="grid gap-3 border-t border-[#E8E3DC] p-3 sm:grid-cols-2">
+                <label className="text-xs font-medium text-[#78716C]">Style
+                  <select value={style} onChange={e => setStyle(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E8E3DC] bg-white p-2 text-sm text-[#1C1917]">
+                    {STYLE_PRESETS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-medium text-[#78716C]">Story format
+                  <select value={formula} onChange={e => setFormula(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E8E3DC] bg-white p-2 text-sm text-[#1C1917]">
+                    {FORMULAS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+                  </select>
+                </label>
+                {musicFiles.length > 0 && (
+                  <label className="text-xs font-medium text-[#78716C] sm:col-span-2">Background music
+                    <select value={musicFile} onChange={e => setMusicFile(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E8E3DC] bg-white p-2 text-sm text-[#1C1917]">
+                      <option value="">No added music</option>
+                      {musicFiles.map(file => <option key={file} value={file}>{file}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="flex cursor-pointer items-center justify-center rounded-lg border border-[#E8E3DC] bg-white p-3 text-xs font-medium text-[#57534E] sm:col-span-2">
+                  <Music size={14} className="mr-2 text-[#D97706]" /> Add optional music
+                  <input type="file" accept=".mp3,.wav,.aac" onChange={handleUploadMusic} className="hidden" />
+                </label>
+              </div>
+            </details>
+          </section>
+
+          <section className="rounded-xl border border-[#E8E3DC] bg-white p-4 shadow-sm">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FEF3C7] text-sm font-bold text-[#D97706]">3</span>
+              <div>
+                <h2 className="font-semibold">Create the reel</h2>
+                <p className="text-xs text-[#78716C]">The finished MP4 will appear here.</p>
+              </div>
+            </div>
+
+            <button onClick={startGeneration} disabled={!mediaFiles.length || !topic.trim() || isRunning}
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F59E0B] px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#D97706] disabled:cursor-not-allowed disabled:bg-[#D6D3D1]">
+              {isRunning ? <><Loader2 size={17} className="animate-spin" /> Creating your reel...</> : <><Sparkles size={17} /> Create Reel</>}
+            </button>
+            {!mediaFiles.length && <p className="mt-2 text-center text-xs text-[#A8A29E]">Upload at least one photo or video first.</p>}
+
+            {activeJob && (
+              <div className="mt-4 rounded-lg border border-[#E8E3DC] bg-[#FAF9F6] p-3">
+                <StepBar step={activeJob.step || 0} status={activeJob.status || "queued"} />
+                <p className="mt-2 text-xs text-[#78716C]">{activeJob.label || "Preparing..."}</p>
+                {activeJob.error && <p className="mt-2 rounded bg-red-50 p-2 text-xs text-red-700">{activeJob.error}</p>}
+              </div>
+            )}
+
+            {latestVideo && (
+              <div className="mt-4 space-y-3">
+                <video src={`${BASE}/output/${latestVideo}`} controls playsInline className="mx-auto max-h-[70vh] w-full rounded-xl bg-black" />
+                <a href={`${BASE}/output/${latestVideo}`} download className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1C1917] px-4 py-3 text-sm font-bold text-white">
+                  <Download size={17} /> Download MP4
+                </a>
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen bg-[#08080D] text-[#E8E4DC] flex flex-col overflow-hidden" style={{ fontFamily: "'DM Sans', sans-serif" }}>
       {/* Fonts */}
@@ -402,6 +528,10 @@ export default function App() {
 
         {/* Status */}
         <div className="flex items-center gap-3">
+          <button onClick={() => setSimpleMode(true)}
+            className="px-2.5 py-1.5 text-[9px] font-bold uppercase tracking-[0.15em] text-[#706A5F] border border-[#1C1C26] hover:text-[#D4A853] hover:border-[#D4A853]/30 rounded-sm">
+            SIMPLE
+          </button>
           <button onClick={() => setShowSettings(s => !s)}
             className={`p-1.5 transition-colors ${showSettings ? "text-[#D4A853]" : "text-[#35353F] hover:text-[#706A5F]"}`}>
             <Settings size={15} />
