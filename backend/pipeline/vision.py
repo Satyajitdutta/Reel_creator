@@ -50,7 +50,7 @@ Respond ONLY with JSON (no markdown):
 }}
 """
             last_err = None
-            for attempt in range(5):
+            for attempt in range(2):
                 try:
                     response = client.models.generate_content(
                         model=model,
@@ -62,9 +62,10 @@ Respond ONLY with JSON (no markdown):
                     break
                 except Exception as e:
                     last_err = e
-                    wait = 10 * (attempt + 1)
+                    wait = 2 * (attempt + 1)
                     log.warning(f"  Vision retry {attempt+1}: {e} — waiting {wait}s")
-                    time.sleep(wait)
+                    if attempt == 0:
+                        time.sleep(wait)
             else:
                 raise last_err
 

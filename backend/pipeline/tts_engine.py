@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 def _gtts_voice(text: str, preset: str, out_path: str) -> float:
     cfg = VOICE_PRESETS.get(preset, VOICE_PRESETS["warm_female"])
-    tts = gTTS(text=text, lang=cfg["lang"], tld=cfg.get("tld", "com"), slow=cfg.get("slow", False))
+    tts = gTTS(text=text, lang=cfg["lang"], tld=cfg.get("tld", "com"), slow=cfg.get("slow", False), timeout=8)
     tts.save(out_path)
     audio  = AudioSegment.from_mp3(out_path)
     padded = audio + AudioSegment.silent(duration=350)

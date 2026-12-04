@@ -20,6 +20,7 @@ def generate_plan(
     api_key: str,
     model: str,
     refinement: str = "",
+    short: bool = True,
 ) -> dict:
     """
     Generate a complete reel plan (title, description, script_segments).
@@ -47,12 +48,18 @@ def generate_plan(
     brand_voice = brand.get("voice", "warm and energetic")
     channel_name = brand.get("channel_name", "Turn-the-Table")
 
+    length_instruction = (
+        "Make a 15–30 second reel with 3–6 shots. Open on real footage and a succinct hook; "
+        "choose visual cuts with purpose. Use provided footage before requesting generated scenes. "
+        "Do not plan an outro card: the editor adds it separately." if short else
+        "Build a complete long-form edit. Size scene count to the requested duration."
+    )
     prompt = f"""
 You are a world-class short-form video producer at a top social media studio.
 Channel: {channel_name}
 Brand voice: {brand_voice}
 Video style: {style}
-Topic: {topic}
+Creative brief (direction only, never read aloud or print it): {topic}
 {refine_part}
 
 === SCRIPT FORMULA ===
@@ -68,9 +75,8 @@ Topic: {topic}
 3. Keep each voiceover under 18 words — punchy and conversational.
 4. on_screen_text should be 1–5 words max — bold, impactful captions.
 5. hook_options: give 3 alternative opening hooks (A/B test ideas).
-6. Generate MINIMUM 15 segments for a 60-90 second professional reel.
-7. Each segment should be 4-6 seconds. Reuse media files across segments if needed.
-8. For longer videos (2-3 mins), generate 25-30 segments. No upper limit on duration.
+6. {length_instruction}
+7. Produce audience-facing copy in the language of the brief; never echo production directions.
 
 Return ONLY raw JSON (no markdown):
 {{
@@ -79,7 +85,7 @@ Return ONLY raw JSON (no markdown):
     "tags": ["tag1", "tag2", "tag3", "tag4", "tag5"],
     "hook_options": ["Hook A", "Hook B", "Hook C"],
     "thumbnail_prompt": "Describe ideal YouTube thumbnail visual",
-    "total_duration_estimate": 180,
+    "total_duration_estimate": 25,
     "script_segments": [
         {{
             "segment_id": 1,
@@ -99,7 +105,7 @@ Return ONLY raw JSON (no markdown):
 
     import time
     last_err = None
-    for attempt in range(5):
+    for attempt in range(2):
         try:
             response = client.models.generate_content(
                 model=model,
@@ -112,9 +118,10 @@ Return ONLY raw JSON (no markdown):
             break
         except Exception as e:
             last_err = e
-            wait = 10 * (attempt + 1)
+            wait = 2 * (attempt + 1)
             log.warning(f"  Gemini attempt {attempt+1} failed: {e} — retrying in {wait}s")
-            time.sleep(wait)
+            if attempt == 0:
+                time.sleep(wait)
     else:
         raise last_err
 

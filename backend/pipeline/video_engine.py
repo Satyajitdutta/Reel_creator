@@ -47,6 +47,11 @@ def _probe_duration(path: str) -> float:
         return 0.0
 
 
+def _ffmpeg_path(path):
+    # Filtergraph escapes are separate from shell quoting.
+    return path.replace("\\", r"\\").replace(":", r"\:")
+
+
 def _normalize_clip(
     input_path: str,
     output_path: str,
@@ -56,80 +61,58 @@ def _normalize_clip(
     zoom_factor: float = 1.07,
     zoom_direction: str = "in",
     is_image: bool = True,
+    preserve: bool = False,
+    caption: str = "",
 ):
-    """
-    Convert any image or video to a normalized clip:
-    - Correct resolution with letterbox/pillarbox fill
-    - Correct FPS
-    - Ken Burns zoom effect for images
-    - Exact duration
-    """
+    """Fit to a vertical canvas without stretching. Brand cards stay still."""
+    from pathlib import Path
+    from textwrap import wrap
     w, h = resolution
-    vf_parts = []
-
-    if is_image:
-        # Scale to fill, then Ken Burns zoom
-        scale_filter = (
-            f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,"
-            f"crop={w*2}:{h*2},"
-            f"scale={w}:{h}"
-        )
-        if zoom_direction == "in":
-            zoom_filter = (
-                f"zoompan=z='min(zoom+0.0015,{zoom_factor})':x='iw/2-(iw/zoom/2)':"
-                f"y='ih/2-(ih/zoom/2)':d={int(duration*fps)}:s={w}x{h}:fps={fps}"
-            )
-        else:
-            zoom_filter = (
-                f"zoompan=z='if(lte(zoom,1.0),{zoom_factor},max(1.0,zoom-0.0015))':"
-                f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-                f"d={int(duration*fps)}:s={w}x{h}:fps={fps}"
-            )
-        vf_parts = [zoom_filter]
-
-        cmd = [
-            "ffmpeg", "-y",
-            "-loop", "1", "-i", input_path,
-            "-t", str(duration),
-            "-vf", ",".join(vf_parts),
-            "-c:v", "libx264", "-preset", "ultrafast",
-            "-pix_fmt", "yuv420p",
-            "-an",
-            output_path
-        ]
+    opts = ["ffmpeg", "-y", "-filter_threads", "2", "-filter_complex_threads", "2"]
+    background = "0x151318"
+    if is_image and preserve:
+        from PIL import Image
+        with Image.open(input_path) as cover:
+            rgb = cover.convert("RGB").getpixel((0, 0))
+        background = "0x%02x%02x%02x" % rgb
+    fit = (f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+           f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={background},setsar=1")
+    if is_image and not preserve:
+        # Fill and gently animate editorial stills. Do not use this for text cards.
+        frames = max(1, round(duration * fps))
+        end = f"min(1+on*0.0015,{zoom_factor})" if zoom_direction == "in" else f"max(1,{zoom_factor}-on*0.0015)"
+        vf = (f"scale={w*2}:{h*2}:force_original_aspect_ratio=increase,crop={w*2}:{h*2},"
+              f"zoompan=z='{end}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
+              f"d={frames}:s={w}x{h}:fps={fps},setsar=1")
     else:
-        # Video clip — scale + pad to exact resolution
-        vf = (
-            f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
-            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,"
-            f"setsar=1,fps={fps}"
-        )
-        src_dur = _probe_duration(input_path)
-        if src_dur < duration:
-            # Loop short video
-            loops = int(duration / max(src_dur, 0.1)) + 2
-            cmd = [
-                "ffmpeg", "-y",
-                "-stream_loop", str(loops), "-i", input_path,
-                "-t", str(duration),
-                "-vf", vf,
-                "-c:v", "libx264", "-preset", "ultrafast",
-                "-pix_fmt", "yuv420p",
-                "-an",
-                output_path
-            ]
+        if is_image:
+            opts += ["-loop", "1"]
         else:
-            cmd = [
-                "ffmpeg", "-y",
-                "-i", input_path,
-                "-t", str(duration),
-                "-vf", vf,
-                "-c:v", "libx264", "-preset", "ultrafast",
-                "-pix_fmt", "yuv420p",
-                "-an",
-                output_path
-            ]
-
+            src_dur = _probe_duration(input_path)
+        vf = f"{fit},fps={fps}"
+    # A soft backdrop fills the unused area around wide footage, while the
+    # foreground keeps its complete composition and correct aspect ratio.
+    if not is_image:
+        bw, bh = w // 4, h // 4
+        vf = (
+            f"[0:v]fps={fps},split[back][front];"
+            f"[back]scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},"
+            f"boxblur=12:2,eq=brightness=-0.25:saturation=0.75,scale={w}:{h},setsar=1[b];"
+            f"[front]scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1[f];"
+            "[b][f]overlay=(W-w)/2:(H-h)/2"
+        )
+        if src_dur and src_dur + .02 < duration:
+            vf += f",tpad=stop_mode=clone:stop_duration={duration:.3f}"
+    if caption:
+        caption_path = Path(output_path).with_suffix(".caption.txt")
+        caption_path.write_text("\n".join(wrap(caption, 31, break_long_words=False)), encoding="utf-8")
+        vf += (f",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:textfile='{_ffmpeg_path(str(caption_path))}':"
+               f"expansion=none:fontsize={max(20, round(w*.051))}:fontcolor=white:"
+               f"borderw={max(1,round(w*.003))}:bordercolor=black@0.8:"
+               f"x=(w-text_w)/2:y=h*0.76-text_h/2:line_spacing={max(4,round(w*.012))}:"
+               f"enable='lt(t,{min(3.2, duration):.2f})'")
+    cmd = opts + ["-i", input_path, "-t", str(duration), "-vf" if is_image else "-filter_complex", vf, "-c:v", "libx264",
+                  "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p", "-an", output_path]
     _run(cmd, f"normalize {os.path.basename(input_path)}")
 
 
@@ -149,8 +132,7 @@ def _crossfade_concat(clip_paths: list, output_path: str, crossfade: float, fps:
         "-f", "concat",
         "-safe", "0",
         "-i", list_path,
-        "-c:v", "libx264", "-preset", "ultrafast",
-        "-pix_fmt", "yuv420p",
+        "-c:v", "copy",
         output_path
     ]
     try:
@@ -295,7 +277,7 @@ def create_reel(
         if title_card_path and os.path.exists(title_card_path):
             tc_out = os.path.join(tmp_dir, "clip_title.mp4")
             _normalize_clip(title_card_path, tc_out, 3.0, resolution, fps,
-                            zoom_factor=1.0, zoom_direction="in", is_image=True)
+                            zoom_factor=1.0, zoom_direction="in", is_image=True, preserve=True)
             clip_paths.append(tc_out)
             current_time += 3.0
 
@@ -321,21 +303,21 @@ def create_reel(
             _normalize_clip(
                 file_path, clip_out, duration, resolution, fps,
                 zoom_factor=zoom_factor, zoom_direction=direction,
-                is_image=is_image,
+                is_image=is_image, caption=seg.get("on_screen_text", ""),
             )
             clip_paths.append(clip_out)
 
             # Voiceover
             ap = seg.get("audio_file_path")
-            vo_start = current_time + (3.0 if title_card_path else 0.0)
+            vo_start = current_time
             vo_audio_list.append((ap if ap and os.path.exists(ap) else None, vo_start))
             current_time += duration
 
         # ── Outro card ────────────────────────────────────────────────────────
         if outro_card_path and os.path.exists(outro_card_path):
             oc_out = os.path.join(tmp_dir, "clip_outro.mp4")
-            _normalize_clip(outro_card_path, oc_out, 5.0, resolution, fps,
-                            zoom_factor=1.0, zoom_direction="in", is_image=True)
+            _normalize_clip(outro_card_path, oc_out, 2.5, resolution, fps,
+                            zoom_factor=1.0, zoom_direction="in", is_image=True, preserve=True)
             clip_paths.append(oc_out)
 
         if not clip_paths:

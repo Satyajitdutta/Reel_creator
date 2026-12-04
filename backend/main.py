@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 import config
-from pipeline import vision, planner, designer, tts_engine, video_engine, uploader
+from pipeline import vision, planner, designer, tts_engine, video_engine, uploader, creative
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -72,6 +72,7 @@ async def upload_media(files: list[UploadFile] = File(...)):
         safe_name = Path(f.filename or "").name
         if not safe_name:
             raise HTTPException(400, "Invalid filename")
+        safe_name = f"{uuid.uuid4().hex[:10]}_{safe_name}"
         dest = os.path.join(config.MEDIA_DIR, safe_name)
         with open(dest, "wb") as out:
             shutil.copyfileobj(f.file, out)
@@ -198,6 +199,9 @@ def _pipeline_sync(job_id: str, body: dict):
     brand        = body.get("brand", {})
     el_voice_id  = body.get("elevenlabs_voice_id", "21m00Tcm4TlvDq8ikWAM")
     media_analysis_input = body.get("media_analysis", [])
+    short = body.get("short_reel", True)
+    if short and (not isinstance(topic, str) or not topic.strip()):
+        raise ValueError("Describe the reel before creating it.")
 
     style_cfg = dict(config.STYLE_PRESETS.get(style_name, config.STYLE_PRESETS["cinematic"]))
     style_cfg["label"] = style_name
@@ -207,59 +211,53 @@ def _pipeline_sync(job_id: str, body: dict):
     # ── Step 1: Gather media ──────────────────────────────────────────────────
     _job_step(job_id, 1, "Gathering media assets")
     if media_list:
-        media_paths = [os.path.join(config.MEDIA_DIR, f) for f in media_list
-                       if os.path.exists(os.path.join(config.MEDIA_DIR, f))]
+        media_paths = [os.path.join(config.MEDIA_DIR, f) for f in dict.fromkeys(media_list)
+                       if isinstance(f, str) and Path(f).name == f and
+                       os.path.isfile(os.path.join(config.MEDIA_DIR, f))]
     else:
         import media_manager
         media_paths, _ = media_manager.get_fresh_media(config.MEDIA_DIR, num_clips=10)
-    _job_log(job_id, f"  {len(media_paths)} asset(s) selected")
+    if not media_paths and short:
+        raise ValueError("No uploaded files were found. Please select your files again.")
+    media_paths, provided_outro = creative.split_media(media_paths, body.get("end_card", ""))
+    names = [Path(path).name for path in media_paths]
+    _job_log(job_id, f"  {len(media_paths)} scene asset(s) selected")
 
     # ── Step 2: Vision analysis ───────────────────────────────────────────────
     _job_step(job_id, 2, "Analyzing media with Gemini Vision (InVideo AI)")
     if media_analysis_input:
         # Frontend already ran analysis — reuse results
-        media_analysis = media_analysis_input
+        media_analysis = [m for m in media_analysis_input if m.get("filename") in names]
         _job_log(job_id, f"  Using pre-computed vision analysis ({len(media_analysis)} items)")
     elif media_paths and api_key:
         media_analysis = vision.analyze_media(media_paths, api_key, config.GEMINI_MODEL)
     else:
         media_analysis = []
 
+    media_analysis.sort(key=lambda m: names.index(m["filename"]) if m.get("filename") in names else len(names))
+
     # ── Step 3: AI script planning ────────────────────────────────────────────
-    _job_step(job_id, 3, "Generating viral script with Gemini (InVideo formula)")
+    _job_step(job_id, 3, "Writing the hook and planning the edit")
     edited_plan = body.get("edited_plan")
-    if edited_plan and edited_plan.get("script_segments"):
-        plan = edited_plan
+    if edited_plan and edited_plan.get("script_segments") and not short:
+        plan = creative.clean_plan(edited_plan, topic, names, short=False)
         _job_log(job_id, "  Using edited script plan")
-    elif api_key:
-        plan = planner.generate_plan(
-            topic=topic,
-            media_analysis=media_analysis,
-            formula=formula,
-            style=style_name,
-            brand=brand,
-            api_key=api_key,
-            model=config.GEMINI_MODEL,
-            refinement=refinement,
-        )
+    elif api_key and (media_paths or not short):
+        try:
+            plan = planner.generate_plan(
+                topic=topic, media_analysis=media_analysis, formula=formula,
+                style=style_name, brand=brand, api_key=api_key,
+                model=config.GEMINI_MODEL, refinement=refinement, short=short,
+            )
+            plan = creative.clean_plan(plan, topic, names, short=short)
+        except Exception:
+            log.warning("Creative planner unavailable; using a basic edit", exc_info=True)
+            jobs[job_id]["template_draft"] = True
+            plan = creative.draft_plan(topic, media_paths, brand)
     else:
-        _job_log(job_id, "  Gemini key not supplied; using template mode", "WARN")
-        clip_duration = float(body.get("clip_duration", 5))
-        plan = {
-            "title": topic,
-            "description": f"{topic}. Created with Pithonix Reel Studio.",
-            "tags": ["reels", "shorts", "PithonixAI"],
-            "script_segments": [
-                {
-                    "segment_id": i + 1,
-                    "media_ref": os.path.basename(path),
-                    "type": "video" if Path(path).suffix.lower() in {".mp4", ".mov", ".avi", ".mkv", ".webm"} else "image",
-                    "voiceover_text": topic if i == 0 else "",
-                    "estimated_duration_seconds": clip_duration,
-                }
-                for i, path in enumerate(media_paths)
-            ],
-        }
+        _job_log(job_id, "  AI planner unavailable; using basic draft", "WARN")
+        jobs[job_id]["template_draft"] = True
+        plan = creative.draft_plan(topic, media_paths, brand)
     jobs[job_id]["plan"] = plan
     _job_log(job_id, f"  Title: {plan.get('title')}")
     _job_log(job_id, f"  Segments: {len(plan.get('script_segments', []))}")
@@ -283,37 +281,24 @@ def _pipeline_sync(job_id: str, body: dict):
     # ── Step 4: Canva-style branded assets ────────────────────────────────────
     _job_step(job_id, 4, "Designing branded assets (Canva Magic Design)")
 
-    # Title card
-    title_card_path = os.path.join(job_dir, "title_card.jpg")
-    try:
-        designer.generate_title_card(
-            title=plan.get("title", topic),
-            subtitle=brand.get("channel_name", "Turn-the-Table"),
-            style_cfg=style_cfg,
-            brand=brand,
-            resolution=config.RESOLUTION_SHORTS,
-            out_path=title_card_path,
-        )
-        _job_log(job_id, "  Title card generated")
-    except Exception as e:
-        _job_log(job_id, f"  Title card skipped: {e}", "WARN")
-        title_card_path = None
+    # Default to a motion-first opening; the hook is overlaid on the first scene.
+    title_card_path = None
 
-    # Outro card
-    outro_card_path = os.path.join(job_dir, "outro_card.jpg")
-    try:
-        designer.generate_outro_card(
-            channel_name=brand.get("channel_name", "Turn-the-Table"),
-            cta=brand.get("cta", "Follow for practical insights"),
-            style_cfg=style_cfg,
-            brand=brand,
-            resolution=config.RESOLUTION_SHORTS,
-            out_path=outro_card_path,
-        )
-        _job_log(job_id, "  Outro card generated")
-    except Exception as e:
-        _job_log(job_id, f"  Outro card skipped: {e}", "WARN")
-        outro_card_path = None
+    outro_card_path = provided_outro
+    if not outro_card_path:
+        outro_card_path = os.path.join(job_dir, "outro_card.jpg")
+        try:
+            designer.generate_outro_card(
+                channel_name=brand.get("channel_name", "Turn-the-Table"),
+                cta=brand.get("cta", "Follow for practical insights"),
+                style_cfg=style_cfg,
+                brand=brand,
+                resolution=config.RESOLUTION_SHORTS,
+                out_path=outro_card_path,
+            )
+        except Exception as e:
+            _job_log(job_id, f"  Outro card skipped: {e}", "WARN")
+            outro_card_path = None
 
     # ── Step 5: TTS voiceovers ────────────────────────────────────────────────
     _job_step(job_id, 5, "Generating voiceovers (ElevenLabs / gTTS)")
@@ -398,7 +383,7 @@ def _pipeline_sync(job_id: str, body: dict):
         _job_log(job_id, "  YouTube upload skipped (local only mode)")
 
     # Done
-    jobs[job_id]["status"] = "done"
+    jobs[job_id].update(step=7, label="Reel ready to preview and download", status="done")
     _job_log(job_id, "✅ Pipeline complete!")
 
 
@@ -419,7 +404,7 @@ def list_jobs():
 def health():
     return {
         "status": "ok",
-        "version": "2.1.0",
+        "version": "2.2.0",
         "model": config.GEMINI_MODEL,
         "ai_enabled": bool(config.GEMINI_API_KEY),
         "template_mode": True,

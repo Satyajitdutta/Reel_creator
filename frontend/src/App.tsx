@@ -146,7 +146,7 @@ function AmberButton({ onClick, disabled, loading, children, className = "" }: a
 
 // ── Step bar ──────────────────────────────────────────────────────────────────
 function StepBar({ step, status }: { step: number; status: string }) {
-  const pct = Math.min(Math.round(step / STEPS.length * 100), 100);
+  const pct = status === "done" ? 100 : Math.min(Math.round(step / STEPS.length * 100), 100);
   const isDone = status === "done";
   const isErr  = status === "error";
   return (
@@ -154,7 +154,7 @@ function StepBar({ step, status }: { step: number; status: string }) {
       <div className="flex justify-between items-center">
         <span className={`text-[9px] font-bold uppercase tracking-[0.2em]
           ${isDone ? "text-[#D4A853]" : isErr ? "text-red-500/80" : "text-[#706A5F]"}`}>
-          {isDone ? "COMPLETE" : isErr ? "ERROR" : STEPS[Math.min(step, STEPS.length - 1)] || "QUEUED"}
+          {isDone ? "COMPLETE" : isErr ? "ERROR" : STEPS[step - 1] || "QUEUED"}
         </span>
         <span className="text-[9px] font-mono text-[#35353F]">{pct}%</span>
       </div>
@@ -221,6 +221,9 @@ export default function App() {
   const [selectedMedia,setSelectedMedia]= useState<string[]>([]);
   const [analysisData, setAnalysisData] = useState<any[]>([]);
   const [isAnalyzing,  setIsAnalyzing]  = useState(false);
+  const [currentUploads, setCurrentUploads] = useState<{key: string; name: string}[]>([]);
+  const [endCard, setEndCard] = useState("");
+  const [uploadError, setUploadError] = useState("");
   const [uploading,    setUploading]    = useState(false);
 
   const [activeJobId,  setActiveJobId]  = useState<string|null>(null);
@@ -292,9 +295,18 @@ export default function App() {
   const handleUploadMedia = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    setUploadError("");
     setUploading(true);
-    try { await api.uploadMedia(files); await refresh(); }
-    finally { setUploading(false); e.target.value = ""; }
+    try {
+      const result = await api.uploadMedia(files);
+      if (simpleMode) {
+        setCurrentUploads(result.uploaded.map((key: string, i: number) => ({key, name: files[i].name})));
+        setEndCard("");
+      }
+      await refresh();
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Upload failed. Please choose the files again.");
+    } finally { setUploading(false); e.target.value = ""; }
   };
 
   const handleUploadMusic = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -322,20 +334,23 @@ export default function App() {
   };
 
   const startGeneration = async () => {
-    if (!mediaFiles.length) return alert("Upload media first");
+    const assets = simpleMode ? currentUploads.map(x => x.key) : selectedMedia.length ? selectedMedia : mediaFiles;
+    if (!assets.length) return alert("Upload media first");
     const payload = {
       api_key: apiKey, elevenlabs_key: elKey, elevenlabs_voice_id: elVoiceId,
       topic, formula, style, voice_preset: voicePreset, music_file: musicFile,
-      refinement, no_upload: noUpload, yt_privacy: ytPrivacy,
-      export_formats: exportFmts,
-      media_list: selectedMedia.length ? selectedMedia : mediaFiles,
-      media_analysis: analysisData,
+      refinement, no_upload: simpleMode ? true : noUpload, yt_privacy: ytPrivacy,
+      export_formats: simpleMode ? ["shorts"] : exportFmts,
+      media_list: assets,
+      short_reel: simpleMode,
+      end_card: simpleMode ? endCard : "",
+      media_analysis: simpleMode ? [] : analysisData,
       custom_style_prompt: customStylePrompt,
       clip_duration: clipDuration,
       voice_speed: voiceSpeed,
       intro_text: introText,
       custom_cta: customCta || brandCta,
-      edited_plan: editingPlan || plan,
+      edited_plan: simpleMode ? undefined : editingPlan || plan,
       brand: { channel_name: channelName, voice: brandVoice, cta: customCta || brandCta },
     };
     try {
@@ -381,18 +396,19 @@ export default function App() {
                 <p className="text-xs text-[#78716C]">Choose one or more files from your phone.</p>
               </div>
             </div>
-            <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#FDE68A] bg-[#FFFBEB] px-4 text-center hover:bg-[#FEF3C7]/60">
+            <label className="relative flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-[#FDE68A] bg-[#FFFBEB] px-4 text-center hover:bg-[#FEF3C7]/60">
               {uploading ? <Loader2 size={24} className="animate-spin text-[#D97706]" /> : <Upload size={24} className="text-[#D97706]" />}
               <span className="text-sm font-semibold text-[#92400E]">{uploading ? "Uploading..." : "Tap to choose files"}</span>
               <span className="text-xs text-[#B45309]">Photos and videos are supported</span>
-              <input type="file" multiple accept="image/*,video/*" onChange={handleUploadMedia} className="hidden" />
+              <input aria-label="Tap to choose files" type="file" multiple accept="image/*,video/*" onChange={handleUploadMedia}
+                disabled={uploading || isRunning} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
             </label>
-            {mediaFiles.length > 0 && (
+            {uploadError && <p role="alert" className="mt-2 text-sm text-red-700">{uploadError}</p>}
+            {currentUploads.length > 0 && (
               <div className="mt-3 rounded-lg bg-[#F5F5F4] p-3">
-                <p className="mb-2 text-xs font-semibold text-[#57534E]">{mediaFiles.length} file{mediaFiles.length === 1 ? "" : "s"} ready</p>
+                <p className="mb-2 text-xs font-semibold text-[#57534E]">{currentUploads.length} file{currentUploads.length === 1 ? "" : "s"} ready</p>
                 <div className="space-y-1">
-                  {mediaFiles.slice(0, 5).map(file => <p key={file} className="truncate text-xs text-[#78716C]">• {file}</p>)}
-                  {mediaFiles.length > 5 && <p className="text-xs text-[#A8A29E]">+ {mediaFiles.length - 5} more</p>}
+                  {currentUploads.map(file => <p key={file.key} className="truncate text-xs text-[#78716C]">• {file.name}</p>)}
                 </div>
               </div>
             )}
@@ -418,6 +434,14 @@ export default function App() {
                     {STYLE_PRESETS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
                   </select>
                 </label>
+                {currentUploads.some(file => /\.(png|jpe?g|webp)$/i.test(file.name)) && (
+                  <label className="text-xs font-medium text-[#78716C]">End card
+                    <select value={endCard} onChange={e => setEndCard(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E8E3DC] bg-white p-2 text-sm text-[#1C1917]">
+                      <option value="">Auto-detect by filename</option>
+                      {currentUploads.filter(file => /\.(png|jpe?g|webp)$/i.test(file.name)).map(file => <option key={file.key} value={file.key}>{file.name}</option>)}
+                    </select>
+                  </label>
+                )}
                 <label className="text-xs font-medium text-[#78716C]">Story format
                   <select value={formula} onChange={e => setFormula(e.target.value)} className="mt-1 w-full rounded-lg border border-[#E8E3DC] bg-white p-2 text-sm text-[#1C1917]">
                     {FORMULAS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
@@ -448,11 +472,11 @@ export default function App() {
               </div>
             </div>
 
-            <button onClick={startGeneration} disabled={!mediaFiles.length || !topic.trim() || isRunning}
+            <button onClick={startGeneration} disabled={!currentUploads.length || !topic.trim() || isRunning || uploading}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F59E0B] px-4 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#D97706] disabled:cursor-not-allowed disabled:bg-[#D6D3D1]">
               {isRunning ? <><Loader2 size={17} className="animate-spin" /> Creating your reel...</> : <><Sparkles size={17} /> Create Reel</>}
             </button>
-            {!mediaFiles.length && <p className="mt-2 text-center text-xs text-[#A8A29E]">Upload at least one photo or video first.</p>}
+            {!currentUploads.length && <p className="mt-2 text-center text-xs text-[#A8A29E]">Upload at least one photo or video first.</p>}
 
             {activeJob && (
               <div className="mt-4 rounded-lg border border-[#E8E3DC] bg-[#FAF9F6] p-3">
@@ -464,6 +488,7 @@ export default function App() {
 
             {latestVideo && (
               <div className="mt-4 space-y-3">
+                {activeJob?.template_draft && <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Basic draft: AI planning was unavailable. Review before sharing.</p>}
                 <video src={`${BASE}/output/${latestVideo}`} controls playsInline className="mx-auto max-h-[70vh] w-full rounded-xl bg-black" />
                 <a href={`${BASE}/output/${latestVideo}`} download className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1C1917] px-4 py-3 text-sm font-bold text-white">
                   <Download size={17} /> Download MP4
