@@ -36,13 +36,13 @@ def analyze_media(file_paths: list[str], api_key: str, model: str) -> list[dict]
             ftype = "video" if mime.startswith("video") else "image"
 
             prompt = f"""
-Analyze this pet {ftype} for a social media video editor.
+Analyze this {ftype} for a professional short-form social media editor.
 Respond ONLY with JSON (no markdown):
 {{
   "description": "one detailed sentence describing exactly what is happening",
-  "pet_type":    "dog | cat | bird | rabbit | hamster | reptile | other",
-  "pet_name_guess": "if a name is visible on a tag/collar, otherwise null",
-  "mood":        "funny | cute | calm | energetic | dramatic | heartwarming",
+  "subject":      "the primary person, product, place, object or idea shown",
+  "visible_text": "important text visible in the frame, otherwise null",
+  "mood":        "professional | educational | funny | calm | energetic | dramatic | inspiring",
   "actions":     ["list", "of", "key", "actions"],
   "best_for":    "hook | middle | payoff | outro | any",
   "quality":     "high | medium | low",
@@ -74,7 +74,7 @@ Respond ONLY with JSON (no markdown):
             info["path"]     = path
             info["filename"] = fname
             info["type"]     = ftype
-            log.info(f"  Analyzed: {fname} — {info.get('mood')} {info.get('pet_type')}")
+            log.info(f"  Analyzed: {fname} — {info.get('mood')} {info.get('subject')}")
             return info
 
         except Exception as e:
@@ -83,9 +83,9 @@ Respond ONLY with JSON (no markdown):
                 "path": path,
                 "filename": os.path.basename(path),
                 "type": "image" if not path.lower().endswith((".mp4", ".mov")) else "video",
-                "description": "A pet media file",
-                "pet_type": "unknown",
-                "mood": "cute",
+                "description": "A short-form media asset",
+                "subject": "unknown",
+                "mood": "professional",
                 "actions": [],
                 "best_for": "any",
                 "quality": "medium",
