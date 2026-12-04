@@ -1,5 +1,5 @@
 """
-main.py — PetReel Studio · Railway Backend
+main.py — Turn-the-Table Reel Studio · Railway Backend
 FastAPI server that orchestrates the complete Canva+InVideo pipeline.
 """
 import os
@@ -31,7 +31,7 @@ for d in [config.MEDIA_DIR, config.OUTPUT_DIR, config.ASSETS_DIR,
     os.makedirs(d, exist_ok=True)
 
 # ── App ───────────────────────────────────────────────────────────────────────
-app = FastAPI(title="PetReel Studio API", version="2.0.0")
+app = FastAPI(title="Turn-the-Table Reel Studio API", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -186,7 +186,7 @@ def _pipeline_sync(job_id: str, body: dict):
 
     api_key      = body.get("api_key")      or config.GEMINI_API_KEY
     el_key       = body.get("elevenlabs_key") or config.ELEVENLABS_KEY
-    topic        = body.get("topic",        "My pet's best moments")
+    topic        = body.get("topic",        "Turn this idea into a compelling short-form story")
     formula      = body.get("formula",      "hook_loop_payoff")
     style_name   = body.get("style",        "cinematic")
     voice_preset = body.get("voice_preset", "warm_female")
@@ -288,7 +288,7 @@ def _pipeline_sync(job_id: str, body: dict):
     try:
         designer.generate_title_card(
             title=plan.get("title", topic),
-            subtitle=brand.get("channel_name", "PetReels Studio"),
+            subtitle=brand.get("channel_name", "Turn-the-Table"),
             style_cfg=style_cfg,
             brand=brand,
             resolution=config.RESOLUTION_SHORTS,
@@ -303,8 +303,8 @@ def _pipeline_sync(job_id: str, body: dict):
     outro_card_path = os.path.join(job_dir, "outro_card.jpg")
     try:
         designer.generate_outro_card(
-            channel_name=brand.get("channel_name", "PetReels"),
-            cta=brand.get("cta", "Follow for daily cuteness!"),
+            channel_name=brand.get("channel_name", "Turn-the-Table"),
+            cta=brand.get("cta", "Follow for practical insights"),
             style_cfg=style_cfg,
             brand=brand,
             resolution=config.RESOLUTION_SHORTS,
