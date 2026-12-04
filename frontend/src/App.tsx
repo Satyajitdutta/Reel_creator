@@ -8,10 +8,10 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Upload, Play, Sparkles, Settings, Music, Youtube,
-  Zap, Eye, Download, Trash2, GripVertical, CheckCircle,
-  AlertCircle, Loader2, Plus, X, RefreshCw, Palette,
-  Film, Mic, BookOpen, Camera, FileVideo, TrendingUp,
-  Wand2, Clock, Globe, Lock, Unlock, ChevronRight,
+  Zap, Eye, Download, Trash2, GripVertical,
+  Loader2, Plus, X, RefreshCw, Palette,
+  Film, Mic, BookOpen, Camera, TrendingUp,
+  Wand2,
 } from "lucide-react";
 import {
   DndContext, closestCenter, KeyboardSensor,
@@ -201,7 +201,7 @@ function LogLine({ line }: { line: string }) {
 export default function App() {
   const [apiKey,       setApiKey]       = useState("");
   const [elKey,        setElKey]        = useState("");
-  const [backendUrl,   setBackendUrl]   = useState(import.meta.env.VITE_BACKEND_URL || "http://localhost:8000");
+  const [backendUrl,   setBackendUrl]   = useState(import.meta.env.VITE_BACKEND_URL || window.location.origin);
   const [channelName,  setChannelName]  = useState("PetReels");
   const [brandVoice,   setBrandVoice]   = useState("warm and energetic");
   const [brandCta,     setBrandCta]     = useState("Follow for daily cuteness!");
@@ -226,7 +226,6 @@ export default function App() {
   const [activeJobId,  setActiveJobId]  = useState<string|null>(null);
   const [activeJob,    setActiveJob]    = useState<any>(null);
   const [jobHistory,   setJobHistory]   = useState<any[]>([]);
-  const [outputFiles,  setOutputFiles]  = useState<string[]>([]);
 
   const [activeTab,    setActiveTab]    = useState<"studio"|"brand"|"history">("studio");
   const [activePanel,  setActivePanel]  = useState<"style"|"script"|"voice"|"publish">("style");
@@ -254,12 +253,16 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [media, music, output] = await Promise.all([api.listMedia(), api.listMusic(), api.listOutput()]);
-      setMediaFiles(media); setMusicFiles(music); setOutputFiles(output);
+      const [media, music] = await Promise.all([api.listMedia(), api.listMusic()]);
+      setMediaFiles(media); setMusicFiles(music);
     } catch {}
   }, []);
 
-  useEffect(() => { checkHealth(); refresh(); }, []);
+  useEffect(() => {
+    api.setBaseUrl(backendUrl);
+    checkHealth();
+    refresh();
+  }, [backendUrl]);
 
   useEffect(() => {
     if (!activeJobId) return;
@@ -318,7 +321,6 @@ export default function App() {
   };
 
   const startGeneration = async () => {
-    if (!apiKey) return alert("Gemini API key required");
     if (!mediaFiles.length) return alert("Upload media first");
     const payload = {
       api_key: apiKey, elevenlabs_key: elKey, elevenlabs_voice_id: elVoiceId,
@@ -897,7 +899,7 @@ export default function App() {
               <div className="flex-shrink-0 p-4 border-t border-[#1C1C26] bg-[#0A0A11] space-y-3">
                 {!showSettings && (
                   <input value={apiKey} onChange={e => setApiKey(e.target.value)} type="password"
-                    placeholder="GEMINI API KEY REQUIRED"
+                    placeholder="GEMINI KEY OPTIONAL · TEMPLATE MODE AVAILABLE"
                     className="w-full bg-[#0D0D14] border border-[#1C1C26] rounded-sm px-3 py-2 text-[10px] font-mono text-[#D4A853] placeholder-[#252535] focus:outline-none focus:border-[#D4A853]/40" />
                 )}
                 <AmberButton onClick={startGeneration}
@@ -1034,7 +1036,7 @@ export default function App() {
               <div className="border border-[#1C1C26] rounded-sm p-5 space-y-4 bg-[#0A0A11]">
                 <SectionLabel>API KEYS</SectionLabel>
                 {[
-                  { label: "Gemini API Key (required)", value: apiKey, set: setApiKey, placeholder: "AIza…", color: "text-[#D4A853]" },
+                  { label: "Gemini API Key (optional)", value: apiKey, set: setApiKey, placeholder: "AIza…", color: "text-[#D4A853]" },
                   { label: "Railway Backend URL", value: backendUrl, set: setBackendUrl, placeholder: "https://your-app.railway.app", color: "text-[#E8E4DC]/50" },
                   { label: "ElevenLabs API Key (optional)", value: elKey, set: setElKey, placeholder: "Premium TTS voices", color: "text-[#706A5F]" },
                 ].map(f => (

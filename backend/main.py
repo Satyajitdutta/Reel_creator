@@ -44,6 +44,7 @@ app.add_middleware(
 app.mount("/media",  StaticFiles(directory=config.MEDIA_DIR),  name="media")
 app.mount("/output", StaticFiles(directory=config.OUTPUT_DIR), name="output")
 app.mount("/music",  StaticFiles(directory=config.MUSIC_DIR),  name="music")
+app.mount("/assets", StaticFiles(directory=config.ASSETS_DIR), name="assets")
 
 # ── In-memory job store ───────────────────────────────────────────────────────
 # In production, use Redis. For Railway single-instance, in-memory is fine.
@@ -68,24 +69,33 @@ def _job_step(job_id: str, step: int, label: str):
 async def upload_media(files: list[UploadFile] = File(...)):
     saved = []
     for f in files:
-        dest = os.path.join(config.MEDIA_DIR, f.filename)
+        safe_name = Path(f.filename or "").name
+        if not safe_name:
+            raise HTTPException(400, "Invalid filename")
+        dest = os.path.join(config.MEDIA_DIR, safe_name)
         with open(dest, "wb") as out:
             shutil.copyfileobj(f.file, out)
-        saved.append(f.filename)
+        saved.append(safe_name)
     return {"uploaded": saved}
 
 
 @app.post("/api/upload/music")
 async def upload_music(file: UploadFile = File(...)):
-    dest = os.path.join(config.MUSIC_DIR, file.filename)
+    safe_name = Path(file.filename or "").name
+    if not safe_name:
+        raise HTTPException(400, "Invalid filename")
+    dest = os.path.join(config.MUSIC_DIR, safe_name)
     with open(dest, "wb") as out:
         shutil.copyfileobj(file.file, out)
-    return {"uploaded": file.filename}
+    return {"uploaded": safe_name}
 
 
 @app.post("/api/upload/logo")
 async def upload_logo(file: UploadFile = File(...)):
-    dest = os.path.join(config.ASSETS_DIR, "brand_logo" + Path(file.filename).suffix)
+    safe_name = Path(file.filename or "").name
+    if not safe_name:
+        raise HTTPException(400, "Invalid filename")
+    dest = os.path.join(config.ASSETS_DIR, "brand_logo" + Path(safe_name).suffix)
     with open(dest, "wb") as out:
         shutil.copyfileobj(file.file, out)
     return {"path": dest, "url": f"/assets/{os.path.basename(dest)}"}
@@ -109,7 +119,10 @@ def list_output():
 
 @app.delete("/api/media/{filename}")
 def delete_media(filename: str):
-    p = os.path.join(config.MEDIA_DIR, filename)
+    safe_name = Path(filename).name
+    if safe_name != filename:
+        raise HTTPException(400, "Invalid filename")
+    p = os.path.join(config.MEDIA_DIR, safe_name)
     if os.path.exists(p):
         os.remove(p)
         return {"deleted": filename}
@@ -186,10 +199,7 @@ def _pipeline_sync(job_id: str, body: dict):
     el_voice_id  = body.get("elevenlabs_voice_id", "21m00Tcm4TlvDq8ikWAM")
     media_analysis_input = body.get("media_analysis", [])
 
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY not provided")
-
-    style_cfg = config.STYLE_PRESETS.get(style_name, config.STYLE_PRESETS["cinematic"])
+    style_cfg = dict(config.STYLE_PRESETS.get(style_name, config.STYLE_PRESETS["cinematic"]))
     style_cfg["label"] = style_name
     job_dir   = os.path.join(config.TEMP_DIR, job_id)
     os.makedirs(job_dir, exist_ok=True)
@@ -210,23 +220,46 @@ def _pipeline_sync(job_id: str, body: dict):
         # Frontend already ran analysis — reuse results
         media_analysis = media_analysis_input
         _job_log(job_id, f"  Using pre-computed vision analysis ({len(media_analysis)} items)")
-    elif media_paths:
+    elif media_paths and api_key:
         media_analysis = vision.analyze_media(media_paths, api_key, config.GEMINI_MODEL)
     else:
         media_analysis = []
 
     # ── Step 3: AI script planning ────────────────────────────────────────────
     _job_step(job_id, 3, "Generating viral script with Gemini (InVideo formula)")
-    plan = planner.generate_plan(
-        topic=topic,
-        media_analysis=media_analysis,
-        formula=formula,
-        style=style_name,
-        brand=brand,
-        api_key=api_key,
-        model=config.GEMINI_MODEL,
-        refinement=refinement,
-    )
+    edited_plan = body.get("edited_plan")
+    if edited_plan and edited_plan.get("script_segments"):
+        plan = edited_plan
+        _job_log(job_id, "  Using edited script plan")
+    elif api_key:
+        plan = planner.generate_plan(
+            topic=topic,
+            media_analysis=media_analysis,
+            formula=formula,
+            style=style_name,
+            brand=brand,
+            api_key=api_key,
+            model=config.GEMINI_MODEL,
+            refinement=refinement,
+        )
+    else:
+        _job_log(job_id, "  Gemini key not supplied; using template mode", "WARN")
+        clip_duration = float(body.get("clip_duration", 5))
+        plan = {
+            "title": topic,
+            "description": f"{topic}. Created with Pithonix Reel Studio.",
+            "tags": ["reels", "shorts", "PithonixAI"],
+            "script_segments": [
+                {
+                    "segment_id": i + 1,
+                    "media_ref": os.path.basename(path),
+                    "type": "video" if Path(path).suffix.lower() in {".mp4", ".mov", ".avi", ".mkv", ".webm"} else "image",
+                    "voiceover_text": topic if i == 0 else "",
+                    "estimated_duration_seconds": clip_duration,
+                }
+                for i, path in enumerate(media_paths)
+            ],
+        }
     jobs[job_id]["plan"] = plan
     _job_log(job_id, f"  Title: {plan.get('title')}")
     _job_log(job_id, f"  Segments: {len(plan.get('script_segments', []))}")
@@ -384,7 +417,19 @@ def list_jobs():
 # ── Health check ──────────────────────────────────────────────────────────────
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "2.0.0", "model": config.GEMINI_MODEL}
+    return {
+        "status": "ok",
+        "version": "2.1.0",
+        "model": config.GEMINI_MODEL,
+        "ai_enabled": bool(config.GEMINI_API_KEY),
+        "template_mode": True,
+    }
+
+
+# Serve the compiled frontend from the same Railway service in production.
+frontend_dir = Path(__file__).parent / "static"
+if frontend_dir.exists():
+    app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 
 
 if __name__ == "__main__":

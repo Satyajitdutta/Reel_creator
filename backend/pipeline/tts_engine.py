@@ -7,6 +7,9 @@ Fallback: gTTS (free, multiple accents/regions).
 """
 import os
 import sys
+import shutil
+import subprocess
+import tempfile
 
 # Load shim before any audio library
 try:
@@ -53,6 +56,38 @@ def _elevenlabs_voice(text: str, voice_id: str, api_key: str, out_path: str) -> 
     return len(audio) / 1000.0
 
 
+def _offline_voice(text: str, preset: str, out_path: str) -> float:
+    """Always-available open-source fallback using eSpeak NG."""
+    binary = shutil.which("espeak-ng") or shutil.which("espeak")
+    if not binary:
+        raise RuntimeError("Offline TTS engine is not installed")
+
+    voices = {
+        "warm_female": "en-us+f3",
+        "deep_male": "en-gb+m3",
+        "excited": "en-au+f4",
+        "calm_narrator": "en+m2",
+        "playful": "en-in+f3",
+    }
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        wav_path = tmp.name
+    try:
+        subprocess.run(
+            [binary, "-v", voices.get(preset, "en-us+f3"), "-s", "165", "-w", wav_path, text],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        audio = AudioSegment.from_wav(wav_path) + AudioSegment.silent(duration=250)
+        audio.export(out_path, format="mp3")
+        return len(audio) / 1000.0
+    finally:
+        try:
+            os.remove(wav_path)
+        except OSError:
+            pass
+
+
 def generate_voiceovers(
     segments: list,
     output_dir: str,
@@ -78,9 +113,14 @@ def generate_voiceovers(
                     dur = _gtts_voice(text, voice_preset, audio_path)
                     log.info(f"  [gTTS] seg {i}: {dur:.1f}s")
             except Exception as e:
-                log.warning(f"  TTS failed seg {i}: {e}")
-                audio_path = None
-                dur        = float(seg.get("estimated_duration_seconds", 4))
+                log.warning(f"  Cloud TTS failed seg {i}: {e}; trying offline voice")
+                try:
+                    dur = _offline_voice(text, voice_preset, audio_path)
+                    log.info(f"  [eSpeak NG] seg {i}: {dur:.1f}s")
+                except Exception as offline_error:
+                    log.warning(f"  Offline TTS failed seg {i}: {offline_error}")
+                    audio_path = None
+                    dur = float(seg.get("estimated_duration_seconds", 4))
         else:
             audio_path = None
             dur        = float(seg.get("estimated_duration_seconds", 4))

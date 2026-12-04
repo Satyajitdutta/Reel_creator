@@ -142,8 +142,7 @@ def _crossfade_concat(clip_paths: list, output_path: str, crossfade: float, fps:
     list_path = output_path + "_list.txt"
     with open(list_path, "w") as f:
         for p in clip_paths:
-            f.write(f"file '{p}'
-")
+            f.write(f"file '{p}'\n")
 
     cmd = [
         "ffmpeg", "-y",

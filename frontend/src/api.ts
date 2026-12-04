@@ -1,6 +1,6 @@
 // api.ts — Railway backend client
 
-const BASE = import.meta.env.VITE_BACKEND_URL || "https://web-production-66b2d.up.railway.app";
+let BASE = (import.meta.env.VITE_BACKEND_URL || window.location.origin).replace(/\/$/, "");
 
 async function req<T>(path: string, opts?: RequestInit): Promise<T> {
   const r = await fetch(`${BASE}${path}`, opts);
@@ -12,6 +12,8 @@ async function req<T>(path: string, opts?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  setBaseUrl: (url: string) => { BASE = (url || window.location.origin).replace(/\/$/, ""); },
+
   // Health
   health: () => req<any>("/api/health"),
 

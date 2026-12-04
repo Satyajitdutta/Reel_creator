@@ -1,46 +1,61 @@
-# 🐾 PetReel Studio
+# Pithonix Reel Studio
 
-**End-to-end AI pet reel creator** — script, edit, voice, YouTube upload — all automated.
+End-to-end reel creator for uploaded photos and videos. It creates branded title and outro cards, optional narration, vertical reels, thumbnails and downloadable output.
 
-## Repo layout
+## What works without paid accounts
 
-```
+- Upload images and videos
+- Arrange the selected media
+- Create a reel in template mode without an AI key
+- Generate title cards, outro cards and thumbnails
+- Render with FFmpeg
+- Use free gTTS with an offline eSpeak NG fallback
+- Download the finished MP4
+
+Adding a Gemini API key enables media analysis, AI scripting and AI-generated scenes. ElevenLabs remains optional.
+
+## Repository layout
+
+```text
 Reel_creator/
-├── backend/          ← Railway deploys THIS folder
-│   ├── main.py
-│   ├── config.py
-│   ├── requirements.txt   ← no audioop-lts (Railway uses Python 3.11)
-│   ├── nixpacks.toml      ← Python 3.11 + FFmpeg
-│   ├── railway.toml
-│   └── pipeline/
-│       ├── audioop_shim.py
-│       ├── vision.py
-│       ├── planner.py
-│       ├── designer.py
-│       ├── tts_engine.py
-│       ├── video_engine.py
-│       └── uploader.py
-└── frontend/         ← run locally: npm run dev
-    ├── src/
-    │   ├── App.tsx
-    │   └── api.ts
-    └── package.json
+├── Dockerfile            # builds frontend and backend as one Railway service
+├── backend/              # FastAPI, FFmpeg pipeline and publishing code
+└── frontend/             # React studio interface
 ```
 
-## Railway setup
+## Railway deployment
 
-1. Push this repo to GitHub  
-2. Railway → New Project → Deploy from GitHub → `Reel_creator`  
-3. **IMPORTANT: Set Root Directory = `backend`** in Railway service settings  
-4. Add Volume at `/data`  
-5. Set env vars: `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `STORAGE_ROOT=/data`  
-6. Deploy ✅
+Deploy the repository root. The root Dockerfile builds the React frontend and serves it from the FastAPI service.
 
-## Local frontend
+Recommended environment variables:
+
+```text
+STORAGE_ROOT=/data
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_API_KEY=            # optional, enables AI mode
+ELEVENLABS_API_KEY=        # optional
+```
+
+For persistent uploads and finished reels, attach a Railway volume at `/data`. Without a volume, the working model still runs, but files may be lost after a redeploy.
+
+## Local development
+
+Backend:
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+STORAGE_ROOT=/tmp/reel-studio .venv/bin/uvicorn main:app --app-dir backend --reload
+```
+
+Frontend:
 
 ```bash
 cd frontend
-cp .env.example .env
-# set VITE_BACKEND_URL=https://your-app.railway.app
-npm install && npm run dev
+npm install
+VITE_BACKEND_URL=http://localhost:8000 npm run dev
 ```
+
+## Publishing
+
+The application defaults to local-only rendering. Public publishing should remain approval-based. YouTube OAuth can be added inside the app later, or finished videos can be published through the connected social publishing workflow.
