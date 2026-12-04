@@ -150,73 +150,31 @@ def _mix_audio(
     bg_volume: float = 0.10,
 ):
     """Mix all voiceover audio files + background music into one track."""
+    sources = [(path, start) for path, start in voiceover_paths
+               if path and os.path.exists(path)]
+    music = bg_music_path if bg_music_path and os.path.exists(bg_music_path) else None
     inputs = []
-    filter_parts = []
-    vo_labels = []
-
-    for i, (path, start_time) in enumerate(voiceover_paths):
-        if path and os.path.exists(path):
-            inputs += ["-i", path]
-            label = f"[vo{i}]"
-            filter_parts.append(f"[{i}:a]adelay={int(start_time*1000)}|{int(start_time*1000)}{label}")
-            vo_labels.append(label)
-
-    if not vo_labels and not bg_music_path:
-        # No audio at all — create silence
-        cmd = [
-            "ffmpeg", "-y",
-            "-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={total_duration}",
-            "-t", str(total_duration),
-            "-c:a", "aac", "-b:a", "192k",
-            output_path
-        ]
-        _run(cmd, "silence audio")
-        return
-
-    # Mix voiceovers
-    if vo_labels:
-        n = len(vo_labels)
-        mix_label = "[vomix]"
-        filter_parts.append(f"{''.join(vo_labels)}amix=inputs={n}:normalize=0{mix_label}")
-    else:
-        mix_label = None
-
-    # Add background music
-    if bg_music_path and os.path.exists(bg_music_path):
-        bg_idx = len(voiceover_paths) if mix_label else 0
-        inputs += ["-stream_loop", "-1", "-i", bg_music_path]
-        bg_raw = f"[{bg_idx}:a]"
-        bg_trimmed = "[bgtrim]"
-        filter_parts.append(f"{bg_raw}atrim=0:{total_duration},asetpts=PTS-STARTPTS,volume={bg_volume}{bg_trimmed}")
-
-        if mix_label:
-            filter_parts.append(f"{mix_label}{bg_trimmed}amix=inputs=2:normalize=0[aout]")
-        else:
-            filter_parts.append(f"{bg_trimmed}acopy[aout]")
-    else:
-        if mix_label:
-            filter_parts.append(f"{mix_label}acopy[aout]")
-        else:
-            filter_parts.append(f"[0:a]acopy[aout]")
-
-    idx_offset = len([p for p, _ in voiceover_paths if p and os.path.exists(p)])
-    all_inputs = []
-    for path, _ in voiceover_paths:
-        if path and os.path.exists(path):
-            all_inputs += ["-i", path]
-    if bg_music_path and os.path.exists(bg_music_path):
-        all_inputs += ["-stream_loop", "-1", "-i", bg_music_path]
-
-    cmd = [
-        "ffmpeg", "-y",
-        *all_inputs,
-        "-filter_complex", ";".join(filter_parts),
-        "-map", "[aout]",
-        "-t", str(total_duration),
-        "-c:a", "aac", "-b:a", "192k",
-        output_path
-    ]
-    _run(cmd, "mix audio")
+    filters = []
+    streams = []
+    for i, (path, start) in enumerate(sources):
+        inputs += ["-i", path]
+        filters.append(f"[{i}:a]adelay={int(start*1000)}:all=1[voice{i}]")
+        streams.append(f"[voice{i}]")
+    if music:
+        inputs += ["-stream_loop", "-1", "-i", music]
+        filters.append(f"[{len(sources)}:a]atrim=duration={total_duration},asetpts=PTS-STARTPTS,volume={bg_volume}[music]")
+        streams.append("[music]")
+    if not streams:
+        inputs = ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
+        streams = ["[0:a]"]
+    if len(streams) > 1:
+        filters.append(f"{''.join(streams)}amix=inputs={len(streams)}:normalize=0[mixed]")
+        streams = ["[mixed]"]
+    filters.append(f"{streams[0]}apad,atrim=duration={total_duration}[aout]")
+    _run([
+        "ffmpeg", "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[aout]",
+        "-t", str(total_duration), "-c:a", "aac", "-b:a", "192k", output_path,
+    ], "mix audio")
 
 
 def _final_encode(video_path: str, audio_path: str, output_path: str, crf: int = 23):
@@ -227,6 +185,7 @@ def _final_encode(video_path: str, audio_path: str, output_path: str, crf: int =
         "-i", audio_path,
         "-c:v", "libx264", "-preset", "fast", "-crf", str(crf),
         "-c:a", "aac", "-b:a", "192k",
+        "-af", "apad",
         "-movflags", "+faststart",
         "-shortest",
         output_path

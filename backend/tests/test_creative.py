@@ -30,3 +30,20 @@ class CreativeTests(unittest.TestCase):
         self.assertEqual(result["script_segments"][0]["voiceover_text"], "")
         self.assertEqual(result["script_segments"][0]["media_ref"], "clip.mp4")
         self.assertEqual(result["script_segments"][0]["estimated_duration_seconds"], 6.0)
+
+
+class AudioTailTests(unittest.TestCase):
+    def test_voice_after_a_silent_scene_keeps_the_full_soundtrack(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from pipeline import video_engine
+        if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+            self.skipTest("FFmpeg not available")
+        with tempfile.TemporaryDirectory() as root:
+            tone = str(Path(root) / "voice.wav")
+            output = str(Path(root) / "output.aac")
+            video_engine._run(["ffmpeg", "-y", "-f", "lavfi", "-i",
+                               "sine=duration=0.4", tone])
+            video_engine._mix_audio([(None, 0), (tone, 1)], None, 3, output)
+            self.assertAlmostEqual(video_engine._probe_duration(output), 3, delta=0.12)

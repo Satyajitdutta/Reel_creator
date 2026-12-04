@@ -404,7 +404,7 @@ def list_jobs():
 def health():
     return {
         "status": "ok",
-        "version": "2.2.0",
+        "version": "2.2.1",
         "model": config.GEMINI_MODEL,
         "ai_enabled": bool(config.GEMINI_API_KEY),
         "template_mode": True,
