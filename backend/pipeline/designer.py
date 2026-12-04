@@ -257,9 +257,10 @@ def generate_outro_card(
     _draw_centered_text(draw, channel_name, med_font, int(h * 0.55), w, secondary, shadow)
     _draw_centered_text(draw, cta, sub_font, int(h * 0.65), w, secondary, shadow)
 
-    # Paw print decoration
-    paw_font = _load_font(int(w * 0.06))
-    _draw_centered_text(draw, "🐾 🐾 🐾", paw_font, int(h * 0.75), w, primary, shadow)
+    # Neutral brand divider
+    divider_y = int(h * 0.75)
+    divider_w = int(w * 0.28)
+    draw.line(((w - divider_w) // 2, divider_y, (w + divider_w) // 2, divider_y), fill=primary, width=max(2, w // 250))
 
     if style_cfg.get("vignette"):
         bg = _add_vignette(bg, 0.5)
@@ -339,7 +340,7 @@ def generate_ai_scene(
     style_label = style_cfg.get("label", "cinematic")
     full_prompt = (
         f"{style_label} style, high quality, professional photography, "
-        f"pet video frame: {prompt}"
+        f"short-form marketing video frame: {prompt}"
     )
 
     try:
