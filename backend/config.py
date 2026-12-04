@@ -1,5 +1,5 @@
 """
-PetReel Studio — Central Configuration
+Turn-the-Table Reel Studio — Central Configuration
 All tuneable parameters in one place.
 """
 import os
@@ -126,7 +126,7 @@ STYLE_PRESETS = {
     },
     "playful": {
         "label": "Playful",
-        "icon": "🐾",
+        "icon": "✨",
         "bg_gradient": [("#E040FB", "#7C4DFF"), ("#40C4FF", "#18FFFF")],
         "primary":     "#FFFFFF",
         "secondary":   "#FFD740",
@@ -149,27 +149,27 @@ SCRIPT_FORMULAS = {
         "description": "Start with the best moment, rewind, build tension, deliver.",
         "icon": "🪝",
         "prompt_template": """
-Write a viral pet video script using the HOOK → LOOP → PAYOFF formula.
+Write a compelling short-form video script using the HOOK → LOOP → PAYOFF formula.
 Structure:
-1. HOOK (0–3s): Open with the single most shocking / funny / adorable moment.
+1. HOOK (0–3s): Open with the single most surprising, useful, emotional or visually striking moment.
    Use a cliffhanger — "You won't believe what happened next…"
 2. CONTEXT: "But let me take you back to the beginning…" Set the scene.
 3. BUILD: Add energy, anticipation, micro-revelations.
 4. LOOP BACK: Return to the hook moment with full context.
-5. PAYOFF: Satisfying resolution + CTA ("Follow for daily cuteness!").
+5. PAYOFF: Give a satisfying resolution and a specific brand CTA.
 """,
     },
     "pas": {
         "label": "Problem → Agitation → Solution",
-        "description": "Relatable problem, amplify it, pet content as the answer.",
+        "description": "Name a real problem, amplify it, then show a credible solution.",
         "icon": "💡",
         "prompt_template": """
-Write a viral pet video script using the PAS formula.
+Write a compelling short-form video script using the PAS formula.
 Structure:
-1. PROBLEM (0–3s): Name a specific, relatable pet parent struggle.
+1. PROBLEM (0–3s): Name a specific, relatable audience problem.
 2. AGITATION: Make the problem feel urgent, funny, or emotionally resonant.
-3. SOLUTION: Show how THIS pet / moment solves, heals, or entertains.
-4. CTA: Invite follow for more.
+3. SOLUTION: Show the product, idea, evidence or action that resolves it.
+4. CTA: Invite the viewer to take one clear next step.
 """,
     },
     "storytime": {
@@ -177,13 +177,13 @@ Structure:
         "description": "Classic beginning → middle → end narrative.",
         "icon": "📖",
         "prompt_template": """
-Write a viral pet video script using a classic story arc.
+Write a compelling short-form video script using a classic story arc.
 Structure:
-1. SETUP: Introduce the pet and context in one punchy sentence.
+1. SETUP: Introduce the subject and context in one punchy sentence.
 2. RISING ACTION: What happened? Build tension or delight step by step.
-3. CLIMAX: The peak funny / cute / emotional moment.
-4. RESOLUTION: How it ended. Leave the viewer smiling.
-5. CTA: "Like & follow for more [pet name] adventures!"
+3. CLIMAX: The peak insight, reveal, proof point or emotional moment.
+4. RESOLUTION: Show what changed and why it matters.
+5. CTA: Give one clear, brand-specific action.
 """,
     },
     "reaction": {
@@ -191,27 +191,27 @@ Structure:
         "description": "Live commentary over clips like a sports commentator.",
         "icon": "🎙️",
         "prompt_template": """
-Write a viral pet video script in the style of excited live sports commentary.
+Write a compelling short-form video script in the style of energetic live commentary.
 Structure:
 1. INTRO: Brief excited setup ("Oh my goodness, you have GOT to see this…")
 2. PLAY-BY-PLAY: Describe each action as it unfolds, with energy and humour.
-3. COLOUR COMMENTARY: Add funny observations or relatable pet-parent thoughts.
+3. COLOUR COMMENTARY: Add sharp observations that matter to the target audience.
 4. HIGHLIGHT CALL: The single best line that captures the magic moment.
 5. OUTRO + CTA.
 """,
     },
     "day_in_life": {
         "label": "Day in the Life",
-        "description": "Chronological morning-to-night slice of your pet's world.",
+        "description": "A chronological behind-the-scenes or day-in-the-life story.",
         "icon": "🌅",
         "prompt_template": """
-Write a viral pet video script structured as a "Day in the Life" of a pet.
+Write a compelling short-form video structured as a day in the life, process walkthrough or behind-the-scenes story.
 Structure:
-1. MORNING: Wake-up routine, first meal, first zoomies.
-2. MIDDAY: The signature nap, the window patrol, the mischief.
-3. AFTERNOON: Play session, the chaos moment.
-4. EVENING: The cuddle-down, the final check-in.
-5. CTA: "Come back tomorrow for more [pet] content!"
+1. OPEN: Establish the person, team, product or process and the goal.
+2. EARLY STAGE: Show the first meaningful action or decision.
+3. MIDDLE: Reveal the work, friction, learning or turning point.
+4. OUTCOME: Show the result and evidence.
+5. CTA: Invite the viewer to follow, try, learn or respond.
 """,
     },
 }
