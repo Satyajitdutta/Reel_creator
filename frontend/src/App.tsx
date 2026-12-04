@@ -1,5 +1,5 @@
 /**
- * PetReel Studio — Ferric Memory UI
+ * Turn-the-Table Reel Studio — Ferric Memory UI
  * Design philosophy: the darkroom aesthetic applied to a professional AI video studio.
  * Amber on iron-black. Contact-sheet grids. Film-strip chrome.
  */
@@ -202,10 +202,10 @@ export default function App() {
   const [apiKey,       setApiKey]       = useState("");
   const [elKey,        setElKey]        = useState("");
   const [backendUrl,   setBackendUrl]   = useState(import.meta.env.VITE_BACKEND_URL || window.location.origin);
-  const [channelName,  setChannelName]  = useState("PetReels");
-  const [brandVoice,   setBrandVoice]   = useState("warm and energetic");
-  const [brandCta,     setBrandCta]     = useState("Follow for daily cuteness!");
-  const [topic,        setTopic]        = useState("My puppy's funniest moments");
+  const [channelName,  setChannelName]  = useState("Pithonix AI");
+  const [brandVoice,   setBrandVoice]   = useState("clear, human and professional");
+  const [brandCta,     setBrandCta]     = useState("Follow for practical insights");
+  const [topic,        setTopic]        = useState("Turn this idea into a compelling short-form story");
   const [formula,      setFormula]      = useState("hook_loop_payoff");
   const [style,        setStyle]        = useState("cinematic");
   const [voicePreset,  setVoicePreset]  = useState("warm_female");
@@ -376,7 +376,7 @@ export default function App() {
           <div>
             <span className="text-sm font-bold tracking-[0.18em] uppercase text-[#E8E4DC]"
               style={{ fontFamily: "'DM Mono', monospace", letterSpacing: "0.2em" }}>
-              PETREEL
+              TURN-THE-TABLE
             </span>
             <span className="text-sm font-bold tracking-[0.18em] uppercase text-[#D4A853] ml-2"
               style={{ fontFamily: "'DM Mono', monospace" }}>
@@ -818,7 +818,7 @@ export default function App() {
                     <div className="space-y-1.5">
                       <p className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#35353F]">CUSTOM INTRO LINE</p>
                       <input value={introText} onChange={e => setIntroText(e.target.value)}
-                        placeholder="e.g. Hey everyone, welcome back to PetReels!"
+                        placeholder="e.g. Here is the idea everyone is missing."
                         className="w-full bg-[#0D0D14] border border-[#1C1C26] rounded-sm px-3 py-2 text-xs text-[#E8E4DC] placeholder-[#252535] focus:outline-none focus:border-[#D4A853]/30" />
                       <p className="text-[8px] text-[#252535]">Prepended as first voiceover segment</p>
                     </div>
@@ -826,7 +826,7 @@ export default function App() {
                     <div className="space-y-1.5">
                       <p className="text-[9px] font-mono uppercase tracking-[0.2em] text-[#35353F]">CUSTOM OUTRO / CTA</p>
                       <input value={customCta} onChange={e => setCustomCta(e.target.value)}
-                        placeholder="e.g. Follow for more daily pet content!"
+                        placeholder="e.g. Follow Pithonix AI for practical insights."
                         className="w-full bg-[#0D0D14] border border-[#1C1C26] rounded-sm px-3 py-2 text-xs text-[#E8E4DC] placeholder-[#252535] focus:outline-none focus:border-[#D4A853]/30" />
                       <p className="text-[8px] text-[#252535]">Replaces the default outro CTA</p>
                     </div>
