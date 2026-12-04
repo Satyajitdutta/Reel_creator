@@ -44,7 +44,7 @@ app.add_middleware(
 app.mount("/media",  StaticFiles(directory=config.MEDIA_DIR),  name="media")
 app.mount("/output", StaticFiles(directory=config.OUTPUT_DIR), name="output")
 app.mount("/music",  StaticFiles(directory=config.MUSIC_DIR),  name="music")
-app.mount("/assets", StaticFiles(directory=config.ASSETS_DIR), name="assets")
+app.mount("/brand-assets", StaticFiles(directory=config.ASSETS_DIR), name="brand-assets")
 
 # ── In-memory job store ───────────────────────────────────────────────────────
 # In production, use Redis. For Railway single-instance, in-memory is fine.
@@ -98,7 +98,7 @@ async def upload_logo(file: UploadFile = File(...)):
     dest = os.path.join(config.ASSETS_DIR, "brand_logo" + Path(safe_name).suffix)
     with open(dest, "wb") as out:
         shutil.copyfileobj(file.file, out)
-    return {"path": dest, "url": f"/assets/{os.path.basename(dest)}"}
+    return {"path": dest, "url": f"/brand-assets/{os.path.basename(dest)}"}
 
 
 # ── List files ────────────────────────────────────────────────────────────────
